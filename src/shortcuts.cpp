@@ -13,6 +13,7 @@
 #include "manager.hpp"
 #include "metacore/shared/game.hpp"
 #include "playlistcore/shared/PlaylistCore.hpp"
+#include "systemplaylist.hpp"
 #include "utils.hpp"
 
 namespace Shortcuts {
@@ -124,7 +125,8 @@ namespace Shortcuts {
     void RefreshPackShortcuts(GlobalNamespace::LevelPackDetailViewController* packDetail) {
         if (!packShortuctsInitialized)
             SetupPackShortcuts(packDetail);
-        editButton->gameObject->active = PlaylistCore::GetPlaylistWithPrefix(packDetail->_pack->packID) != nullptr;
+        auto* playlist = PlaylistCore::GetPlaylistWithPrefix(packDetail->_pack->packID);
+        editButton->gameObject->active = playlist && !SystemPlaylist::IsSystem(playlist);
     }
 
     void SetupCreateShortcuts(GlobalNamespace::AnnotatedBeatmapLevelCollectionsViewController* packsView) {

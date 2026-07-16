@@ -21,6 +21,8 @@ namespace IncludedAssets {
         extern "C" uint8_t _binary_bsml_playlistinfo_bsml_end[];
         extern "C" uint8_t _binary_bsml_playlistsongs_bsml_start[];
         extern "C" uint8_t _binary_bsml_playlistsongs_bsml_end[];
+        extern "C" uint8_t _binary_covers_unsorted_png_start[];
+        extern "C" uint8_t _binary_covers_unsorted_png_end[];
         extern "C" uint8_t _binary_icons_clear_download_png_start[];
         extern "C" uint8_t _binary_icons_clear_download_png_end[];
         extern "C" uint8_t _binary_icons_clear_highlight_png_start[];
@@ -57,6 +59,8 @@ namespace IncludedAssets {
     DECLARE_ASSET_NS(bsml, playlistinfo_bsml, bsml_playlistinfo_bsml);
     // bsml/playlistsongs.bsml
     DECLARE_ASSET_NS(bsml, playlistsongs_bsml, bsml_playlistsongs_bsml);
+    // covers/unsorted.png
+    DECLARE_ASSET_NS(covers, unsorted_png, covers_unsorted_png);
     // icons/clear_download.png
     DECLARE_ASSET_NS(icons, clear_download_png, icons_clear_download_png);
     // icons/clear_highlight.png

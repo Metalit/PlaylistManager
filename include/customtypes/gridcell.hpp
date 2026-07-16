@@ -20,8 +20,11 @@ DECLARE_CLASS_CODEGEN_INTERFACES(PlaylistManager, GridCell, UnityEngine::MonoBeh
     DECLARE_DEFAULT_CTOR();
 
     DECLARE_INSTANCE_FIELD(bool, isDragging);
+    DECLARE_INSTANCE_FIELD(bool, selected);
     DECLARE_INSTANCE_FIELD_DEFAULT(float, threshold, 14);
+    DECLARE_INSTANCE_FIELD_DEFAULT(float, lastClickTime, -10);
     DECLARE_INSTANCE_METHOD(void, SetDragging, bool value);
+    DECLARE_INSTANCE_METHOD(void, SetSelected, bool value);
     DECLARE_INSTANCE_FIELD(UnityEngine::Vector3, pointerGrab);
     DECLARE_INSTANCE_METHOD(bool, IsPosValid, UES::PointerEventData* eventData);
     DECLARE_INSTANCE_METHOD(UnityEngine::Vector3, GetPointerPos, UES::PointerEventData * eventData);
@@ -46,6 +49,7 @@ DECLARE_CLASS_CODEGEN_INTERFACES(PlaylistManager, GridCell, UnityEngine::MonoBeh
     static GridCell* Create(UnityEngine::Transform * parent, StringW hover = "", UnityEngine::Sprite* sprite = nullptr);
 
     std::function<void()> onClick = nullptr;
+    std::function<void()> onDoubleClick = nullptr;
     std::function<void()> onDrag = nullptr;
     std::function<void()> onEndDrag = nullptr;
 };

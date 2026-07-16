@@ -30,6 +30,7 @@
 #include "playlistcore/shared/PlaylistCore.hpp"
 #include "playlistcore/shared/Utils.hpp"
 #include "songcore/shared/SongCore.hpp"
+#include "systemplaylist.hpp"
 #include "utils.hpp"
 
 DEFINE_TYPE(PlaylistManager, PlaylistSongs);
@@ -444,6 +445,7 @@ void PlaylistSongs::removeClicked() {
     for (auto& idx : Utils::GetSelected(levelTable->_tableView))
         PlaylistCore::RemoveSongFromPlaylist(playlist, currentLevels[idx]);
 
+    SystemPlaylist::Rebuild();
     selectionsOrder.clear();
     CloseOptions();
     Refresh();

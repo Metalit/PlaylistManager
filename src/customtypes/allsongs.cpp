@@ -27,6 +27,7 @@
 #include "metacore/shared/delegates.hpp"
 #include "metacore/shared/ui.hpp"
 #include "songcore/shared/SongCore.hpp"
+#include "systemplaylist.hpp"
 #include "utils.hpp"
 
 DEFINE_TYPE(PlaylistManager, AllSongs);
@@ -333,6 +334,7 @@ void AllSongs::addClicked() {
     for (auto& idx : Utils::GetSelected(levelTable->_tableView))
         PlaylistCore::AddSongToPlaylist(playlist, currentLevels[idx]);
 
+    SystemPlaylist::Rebuild();
     CloseOptions();
     PlaylistSongs::GetInstance()->Refresh();
 }

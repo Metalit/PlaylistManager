@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "playlistcore/shared/PlaylistCore.hpp"
 
 namespace Manager {
@@ -11,6 +13,11 @@ namespace Manager {
     void PresentEditShortcut(PlaylistCore::Playlist* playlist);
     void PresentEditShortcut(GlobalNamespace::BeatmapLevelPack* pack);
     bool InAddShortcut();
+    bool IsAddTargetSelected(PlaylistCore::Playlist const* playlist);
+    int GetAddTargetCount();
+    void ToggleAddTarget(PlaylistCore::Playlist* playlist);
+    void ConfirmAddTargets();
+    void AddToPlaylistAndClose(PlaylistCore::Playlist* playlist);
 
     void OnDetailExit();
     void OnMenuExit();

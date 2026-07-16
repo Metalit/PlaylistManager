@@ -31,6 +31,7 @@
 #include "scotland2/shared/modloader.h"
 #include "shortcuts.hpp"
 #include "songcore/shared/SongCore.hpp"
+#include "systemplaylist.hpp"
 #include "utils.hpp"
 
 using namespace GlobalNamespace;
@@ -163,6 +164,7 @@ extern "C" void late_load() {
         PlaylistSongs::GetInstance()->Refresh();
     });
     SongCore::API::Loading::GetSongsLoadedEvent().addCallback([](auto) {
+        SystemPlaylist::Rebuild();
         if (MainMenu::InstanceCreated())
             AllSongs::GetInstance()->Refresh();
     });
