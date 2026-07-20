@@ -2,6 +2,7 @@
 
 #include "HMUI/Interactable.hpp"
 #include "System/Single.hpp"
+#include "UnityEngine/Time.hpp"
 #include "UnityEngine/EventSystems/EventSystem.hpp"
 #include "UnityEngine/EventSystems/PointerEventData.hpp"
 #include "VRUIControls/ButtonState.hpp"
@@ -20,6 +21,7 @@ using namespace PlaylistManager;
 
 static constexpr UnityEngine::Color defaultColor = {1, 1, 1, 0};
 static constexpr UnityEngine::Color highlightColor = {0.0, 0.75, 1, 1};
+static constexpr UnityEngine::Color selectedColor = {1.0, 0.55, 0.0, 1};
 
 void GridCell::SetDragging(bool value) {
     isDragging = value;
@@ -30,6 +32,12 @@ void GridCell::SetDragging(bool value) {
         layout->ignoreLayout = value;
     if (value)
         transform->SetAsLastSibling();
+}
+
+void GridCell::SetSelected(bool value) {
+    selected = value;
+    if (selectionImage)
+        selectionImage->color = selected ? selectedColor : defaultColor;
 }
 
 bool GridCell::IsPosValid(UnityEngine::EventSystems::PointerEventData* eventData) {
@@ -51,7 +59,7 @@ UnityEngine::Vector3 GridCell::GetPointerPos(UnityEngine::EventSystems::PointerE
 void GridCell::OnDisable() {
     if (isDragging)
         SetDragging(false);
-    selectionImage->color = defaultColor;
+    SetSelected(false);
 }
 
 void GridCell::OnInitializePotentialDrag(UnityEngine::EventSystems::PointerEventData* eventData) {
@@ -86,23 +94,34 @@ void GridCell::OnEndDrag(UnityEngine::EventSystems::PointerEventData* eventData)
     if (wasDragging) {
         if (onEndDrag)
             onEndDrag();
-    } else if (onClick)
-        onClick();
+    } else {
+        auto now = UnityEngine::Time::get_unscaledTime();
+        if (onDoubleClick && now - lastClickTime < 0.35f) {
+            lastClickTime = -10;
+            onDoubleClick();
+        } else {
+            lastClickTime = now;
+            if (onClick)
+                onClick();
+        }
+    }
 }
 
 void GridCell::OnPointerEnter(UnityEngine::EventSystems::PointerEventData* eventData) {
-    selectionImage->color = highlightColor;
+    selectionImage->color = selected ? selectedColor : highlightColor;
     if (eventData->pointerDrag)
         eventData->pointerPress = gameObject;
 }
 
 void GridCell::OnPointerExit(UnityEngine::EventSystems::PointerEventData* eventData) {
-    selectionImage->color = defaultColor;
+    selectionImage->color = selected ? selectedColor : defaultColor;
 }
 
 void GridCell::SetData(StringW hover, UnityEngine::Sprite* sprite) {
     spriteImage->sprite = sprite;
     hoverHint->text = hover;
+    lastClickTime = -10;
+    SetSelected(false);
 }
 
 GridCell* GridCell::Create(UnityEngine::Transform* parent, StringW hover, UnityEngine::Sprite* sprite) {

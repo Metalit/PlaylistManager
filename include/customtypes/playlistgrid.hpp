@@ -1,6 +1,8 @@
 #pragma once
 
 #include "HMUI/ViewController.hpp"
+#include "TMPro/TextMeshProUGUI.hpp"
+#include "UnityEngine/GameObject.hpp"
 #include "UnityEngine/UI/GridLayoutGroup.hpp"
 #include "bsml/shared/BSML/Components/ScrollableContainer.hpp"
 #include "custom-types/shared/macros.hpp"
@@ -26,8 +28,12 @@ DECLARE_CLASS_CODEGEN(PlaylistManager, PlaylistGrid, HMUI::ViewController) {
     DECLARE_INSTANCE_FIELD(UnityEngine::UI::GridLayoutGroup*, grid);
     DECLARE_INSTANCE_FIELD(UnityEngine::Transform*, addCell);
     DECLARE_INSTANCE_FIELD(UnityEngine::Transform*, fakeCell);
+    DECLARE_INSTANCE_FIELD(UnityEngine::GameObject*, addTargetsBar);
+    DECLARE_INSTANCE_FIELD(TMPro::TextMeshProUGUI*, addTargetsText);
 
     DECLARE_INSTANCE_METHOD(void, addClicked);
+    DECLARE_INSTANCE_METHOD(void, confirmAddTargetsClicked);
+    DECLARE_INSTANCE_METHOD(void, UpdateAddTargets);
 
     DECLARE_INSTANCE_FIELD(int, usedCells);
     DECLARE_INSTANCE_FIELD(ListW<GridCell*>, gridCells);

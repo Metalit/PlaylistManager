@@ -1,5 +1,7 @@
 #include "manager.hpp"
 
+#include <algorithm>
+
 #include "GlobalNamespace/LevelCollectionNavigationController.hpp"
 #include "GlobalNamespace/LevelCollectionViewController.hpp"
 #include "GlobalNamespace/LevelFilteringNavigationController.hpp"
@@ -16,6 +18,7 @@
 #include "playlistcore/shared/PlaylistCore.hpp"
 #include "shortcuts.hpp"
 #include "songcore/shared/SongCore.hpp"
+#include "systemplaylist.hpp"
 #include "utils.hpp"
 #include "web-utils/shared/WebUtils.hpp"
 
@@ -33,6 +36,7 @@ namespace Manager {
     bool downloading = false;
 
     GlobalNamespace::BeatmapLevel* addingLevel = nullptr;
+    std::vector<PlaylistCore::Playlist*> addTargets;
 
     GlobalNamespace::LevelSelectionNavigationController* selectionController;
 
@@ -67,6 +71,7 @@ namespace Manager {
             packIdFromShortcut = (std::string) nav->selectedBeatmapLevelPack->packID;
         MainMenu::GetInstance()->presentDestination = 0;
         addingLevel = level;
+        addTargets.clear();
         PresentMenu();
     }
 
@@ -79,7 +84,7 @@ namespace Manager {
     }
 
     void PresentEditShortcut(PlaylistCore::Playlist* playlist) {
-        if (!playlist)
+        if (!playlist || SystemPlaylist::IsSystem(playlist))
             return;
         if (auto nav = GetSelectionNavigationController())
             packIdFromShortcut = (std::string) nav->selectedBeatmapLevelPack->packID;
@@ -96,11 +101,51 @@ namespace Manager {
         return addingLevel != nullptr;
     }
 
+    bool IsAddTargetSelected(PlaylistCore::Playlist const* playlist) {
+        return std::find(addTargets.begin(), addTargets.end(), playlist) != addTargets.end();
+    }
+
+    int GetAddTargetCount() {
+        return addTargets.size();
+    }
+
+    void ToggleAddTarget(PlaylistCore::Playlist* playlist) {
+        if (!addingLevel || SystemPlaylist::IsSystem(playlist))
+            return;
+        auto found = std::find(addTargets.begin(), addTargets.end(), playlist);
+        if (found == addTargets.end())
+            addTargets.emplace_back(playlist);
+        else
+            addTargets.erase(found);
+    }
+
+    void ConfirmAddTargets() {
+        if (!addingLevel || addTargets.empty())
+            return;
+
+        for (auto* playlist : addTargets)
+            PlaylistCore::AddSongToPlaylist(playlist, addingLevel);
+        logger.info("added selected level to {} playlists", addTargets.size());
+        Shortcuts::RefreshPlaylistList();
+        SystemPlaylist::Rebuild();
+        addingLevel = nullptr;
+        addTargets.clear();
+        MainMenu::GetInstance()->HandleScreenSystemBackButtonWasPressed();
+    }
+
+    void AddToPlaylistAndClose(PlaylistCore::Playlist* playlist) {
+        if (!addingLevel || SystemPlaylist::IsSystem(playlist))
+            return;
+        addTargets = {playlist};
+        ConfirmAddTargets();
+    }
+
     void OnDetailExit() {
         selectedPlaylist = nullptr;
     }
 
     void OnMenuExit() {
+        SystemPlaylist::Rebuild();
         if (shouldReload)
             Reload();
         // fix weird view controller layout issue and update playlists if necessary
@@ -119,6 +164,7 @@ namespace Manager {
         selectedLevel = nullptr;
         addingPlaylist = std::nullopt;
         addingLevel = nullptr;
+        addTargets.clear();
         packIdFromShortcut = "";
     }
 
@@ -145,10 +191,7 @@ namespace Manager {
     void SelectPlaylist(PlaylistCore::Playlist* playlist) {
         logger.info("playlist {} ({}) selected", playlist->name, fmt::ptr(playlist));
         if (addingLevel) {
-            PlaylistCore::AddSongToPlaylist(playlist, addingLevel);
-            Shortcuts::RefreshPlaylistList();
-            addingLevel = nullptr;
-            MainMenu::GetInstance()->HandleScreenSystemBackButtonWasPressed();
+            AddToPlaylistAndClose(playlist);
             return;
         }
         // todo: confirm cancel (or do something else idk)

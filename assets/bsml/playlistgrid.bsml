@@ -1,5 +1,5 @@
 <bg xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/RedBrumbler/Quest-BSML-Docs/gh-pages/schema.xsd">
-    <scrollable-container id="scroller" mask-overflow="true" size-delta-y="-6">
+    <scrollable-container id="scroller" mask-overflow="true" size-delta-y="-12" anchor-pos-y="-3">
         <grid id="grid" cell-size-x="14" cell-size-y="14" spacing-x="1" spacing-y="1">
             <horizontal id="addCell" pref-width="14" pref-height="14" pad-left="1" child-align="UpperLeft" child-control-width="false" child-control-height="false">
                 <action-button text="+" hover-hint="Create new playlist" pref-width="0" on-click="addClicked" italics="false"/>
@@ -7,6 +7,10 @@
             <horizontal id="fakeCell" pref-width="14" pref-height="14" active="false"/>
         </grid>
     </scrollable-container>
+    <horizontal id="addTargetsBar" anchor-pos-y="35" child-align="MiddleCenter" child-expand-width="false" spacing="2" active="false">
+        <action-button text="Add" hover-hint="Add song to selected playlists" pref-width="14" on-click="confirmAddTargetsClicked" italics="false"/>
+        <text id="addTargetsText" text="0 selected" font-size="3"/>
+    </horizontal>
     <vertical id="scrollBar" vertical-fit="PreferredSize" active="false">
         <horizontal>
             <page-button tags="PageUpFor:scroller" direction="Up" pref-height="3" pref-width="3"/>

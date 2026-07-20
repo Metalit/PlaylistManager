@@ -8,6 +8,7 @@
 #include "main.hpp"
 #include "manager.hpp"
 #include "playlistcore/shared/PlaylistCore.hpp"
+#include "systemplaylist.hpp"
 
 DEFINE_TYPE(PlaylistManager, PlaylistGrid);
 
@@ -89,43 +90,64 @@ void PlaylistGrid::Refresh() {
     if (!grid || !addCell || !fakeCell || !scrollBar)
         return;
 
-    auto playlists = PlaylistCore::GetLoadedPlaylists();
+    bool adding = Manager::InAddShortcut();
+    std::vector<PlaylistCore::Playlist*> playlists;
+    for (auto* playlist : PlaylistCore::GetLoadedPlaylists()) {
+        if (!SystemPlaylist::IsSystem(playlist))
+            playlists.emplace_back(playlist);
+    }
     int size = playlists.size();
+    int cells = size + (adding ? 0 : 1);
     float height = rectTransform->sizeDelta.y;
-    int cols = calcCols(height, size + 1);
+    int cols = calcCols(height, cells);
     grid->constraintCount = cols;
-    int rows = roundUpDiv(size + 1, cols);
+    int rows = roundUpDiv(cells, cols);
     bool overflow = rows > calcParts(height);
     rectTransform->sizeDelta = {calcWidth(cols) + (overflow ? 8 : 0), height};
     scrollBar->anchoredPosition = {calcWidth(cols) / 2 + 1, 0};
     scrollBar->gameObject->active = overflow;
 
+    UpdateAddTargets();
+    addCell->gameObject->active = !adding;
+    fakeCell->gameObject->active = false;
+
     usedCells = 0;
     for (int i = 0; i < playlists.size(); i++) {
-        auto& playlist = playlists[i];
+        auto* playlist = playlists[i];
         auto cell = GetCell(playlist->name, PlaylistCore::GetCoverImage(playlist));
         auto transform = cell->transform;
-        cell->onDrag = [this, transform, size]() mutable {
-            fakeCell->gameObject->active = true;
-            int idx = GetIndexForPos(transform->localPosition);
-            fakeCell->SetSiblingIndex(std::clamp(idx, 0, size - 1));
-        };
-        cell->onEndDrag = [this, i, transform, size, playlist]() mutable {
-            fakeCell->SetAsLastSibling();
-            fakeCell->gameObject->active = false;
-            transform->SetSiblingIndex(i);
+        if (adding) {
+            cell->SetSelected(Manager::IsAddTargetSelected(playlist));
+            cell->onDrag = nullptr;
+            cell->onEndDrag = nullptr;
+            cell->onClick = [this, cell, playlist]() {
+                Manager::ToggleAddTarget(playlist);
+                cell->SetSelected(Manager::IsAddTargetSelected(playlist));
+                UpdateAddTargets();
+            };
+            cell->onDoubleClick = [playlist]() { Manager::AddToPlaylistAndClose(playlist); };
+        } else {
+            cell->onDrag = [this, transform, size]() mutable {
+                fakeCell->gameObject->active = true;
+                int idx = GetIndexForPos(transform->localPosition);
+                fakeCell->SetSiblingIndex(std::clamp(idx, 0, size - 1));
+            };
+            cell->onEndDrag = [this, i, transform, size, playlist]() mutable {
+                fakeCell->SetAsLastSibling();
+                fakeCell->gameObject->active = false;
+                transform->SetSiblingIndex(i);
 
-            int idx = GetIndexForPos(transform->localPosition);
-            idx = std::clamp(idx, 0, size - 1);
-            logger.debug("end drag {} {}", playlist->name, idx);
+                int idx = GetIndexForPos(transform->localPosition);
+                idx = std::clamp(idx, 0, size - 1);
+                logger.debug("end drag {} {}", playlist->name, idx);
 
-            PlaylistCore::MovePlaylist(playlist, idx);
-            Refresh();
-            Manager::SetShouldReload();
-        };
-        cell->onClick = [this, playlist]() {
-            Manager::SelectPlaylist(playlist);
-        };
+                PlaylistCore::MovePlaylist(playlist, idx);
+                Refresh();
+                Manager::SetShouldReload();
+            };
+            cell->onClick = [playlist]() { Manager::SelectPlaylist(playlist); };
+            cell->onDoubleClick = nullptr;
+        }
     }
     for (int i = usedCells; i < gridCells.size(); i++)
         gridCells[i]->gameObject->active = false;
@@ -138,6 +160,18 @@ void PlaylistGrid::Refresh() {
 
 void PlaylistGrid::addClicked() {
     Manager::BeginAddition();
+}
+
+void PlaylistGrid::confirmAddTargetsClicked() {
+    Manager::ConfirmAddTargets();
+}
+
+void PlaylistGrid::UpdateAddTargets() {
+    bool adding = Manager::InAddShortcut();
+    if (addTargetsBar)
+        addTargetsBar->active = adding;
+    if (addTargetsText)
+        addTargetsText->text = fmt::format("{} selected", Manager::GetAddTargetCount());
 }
 
 int PlaylistGrid::GetIndexForPos(UnityEngine::Vector3 pos) {
