@@ -1,12 +1,18 @@
 #include "customtypes/playlistgrid.hpp"
 
+#include <cmath>
+
+#include "UnityEngine/Time.hpp"
 #include "UnityEngine/UI/LayoutRebuilder.hpp"
 #include "assets.hpp"
 #include "bsml/shared/BSML.hpp"
 #include "bsml/shared/Helpers/creation.hpp"
 #include "customtypes/gridcell.hpp"
+#include "customtypes/mainmenu.hpp"
+#include "customtypes/playlistinfo.hpp"
 #include "main.hpp"
 #include "manager.hpp"
+#include "metacore/shared/input.hpp"
 #include "playlistcore/shared/PlaylistCore.hpp"
 
 DEFINE_TYPE(PlaylistManager, PlaylistGrid);
@@ -17,6 +23,8 @@ static constexpr int minCols = 5;
 static constexpr int maxCols = 7;
 static constexpr int cellSize = 14;
 static constexpr int cellGap = 1;
+static constexpr float thumbstickScrollSpeed = 60.0f;
+static constexpr float thumbstickDeadzone = 0.15f;
 
 inline constexpr int roundUpDiv(int a, int b) {
     return (a + b - 1) / b;
@@ -52,6 +60,24 @@ void PlaylistGrid::OnEnable() {
     rectTransform->anchorMin = {0.5, 0.5};
     rectTransform->anchorMax = {0.5, 0.5};
     rectTransform->sizeDelta = {std::max(calcWidth(minCols), rectTransform->sizeDelta.x), 80};
+}
+
+void PlaylistGrid::Update() {
+    if (!scroller || !scroller->isActiveAndEnabled)
+        return;
+    // MetaCore's "Either" returns only the left controller for axes, so read both sticks directly
+    float leftAxis = MetaCore::Input::GetThumbstick(MetaCore::Input::Controllers::Left).y;
+    float rightAxis = MetaCore::Input::GetThumbstick(MetaCore::Input::Controllers::Right).y;
+    float axis = std::abs(leftAxis) >= std::abs(rightAxis) ? leftAxis : rightAxis;
+    if (std::abs(axis) < thumbstickDeadzone)
+        return;
+    float maxPos = scroller->get_maxPosition();
+    if (maxPos <= 0.0f)
+        return;
+    float current = scroller->contentTransform->anchoredPosition.y;
+    float target = std::clamp(current - axis * thumbstickScrollSpeed * UnityEngine::Time::get_deltaTime(), 0.0f, maxPos);
+    if (std::abs(target - current) > 0.001f)
+        scroller->ScrollTo(target, false);
 }
 
 void PlaylistGrid::DidActivate(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling) {
@@ -91,10 +117,13 @@ void PlaylistGrid::Refresh() {
 
     auto playlists = PlaylistCore::GetLoadedPlaylists();
     int size = playlists.size();
+    bool showAdd = !Manager::IsSelectingPlaylists();
+    int totalCells = size + 1;
+
     float height = rectTransform->sizeDelta.y;
-    int cols = calcCols(height, size + 1);
+    int cols = calcCols(height, totalCells);
     grid->constraintCount = cols;
-    int rows = roundUpDiv(size + 1, cols);
+    int rows = roundUpDiv(totalCells, cols);
     bool overflow = rows > calcParts(height);
     rectTransform->sizeDelta = {calcWidth(cols) + (overflow ? 8 : 0), height};
     scrollBar->anchoredPosition = {calcWidth(cols) / 2 + 1, 0};
@@ -104,6 +133,7 @@ void PlaylistGrid::Refresh() {
     for (int i = 0; i < playlists.size(); i++) {
         auto& playlist = playlists[i];
         auto cell = GetCell(playlist->name, PlaylistCore::GetCoverImage(playlist));
+        cell->SetSelected(Manager::IsPlaylistSelected(playlist));
         auto transform = cell->transform;
         cell->onDrag = [this, transform, size]() mutable {
             fakeCell->gameObject->active = true;
@@ -124,11 +154,23 @@ void PlaylistGrid::Refresh() {
             Manager::SetShouldReload();
         };
         cell->onClick = [this, playlist]() {
-            Manager::SelectPlaylist(playlist);
+            if (Manager::IsRangeSelecting()) {
+                Manager::RangeSelectPlaylist(playlist);
+                Refresh();
+                if (MainMenu::InstanceCreated())
+                    PlaylistInfo::GetInstance()->Refresh();
+            } else if (Manager::IsSelectingPlaylists()) {
+                Manager::TogglePlaylistSelection(playlist);
+                Refresh();
+                if (MainMenu::InstanceCreated())
+                    PlaylistInfo::GetInstance()->Refresh();
+            } else
+                Manager::SelectPlaylist(playlist);
         };
     }
     for (int i = usedCells; i < gridCells.size(); i++)
         gridCells[i]->gameObject->active = false;
+    addCell->gameObject->active = showAdd;
     addCell->SetAsLastSibling();
     fakeCell->SetAsLastSibling();
 

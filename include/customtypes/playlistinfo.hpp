@@ -38,6 +38,14 @@ DECLARE_CLASS_CODEGEN(PlaylistManager, PlaylistInfo, HMUI::ViewController) {
 
     DECLARE_INSTANCE_FIELD(UnityEngine::UI::Button*, dummyButton);
     DECLARE_INSTANCE_FIELD(HMUI::ImageView*, dummyImage);
+    DECLARE_INSTANCE_FIELD(UnityEngine::GameObject*, infoHeader);
+    DECLARE_INSTANCE_FIELD(UnityEngine::GameObject*, descriptionBox);
+    DECLARE_INSTANCE_FIELD(UnityEngine::GameObject*, selectionTools);
+    DECLARE_INSTANCE_FIELD(TMPro::TextMeshProUGUI*, selectionText);
+    DECLARE_INSTANCE_FIELD(UnityEngine::UI::Button*, selectButton);
+    DECLARE_INSTANCE_FIELD(UnityEngine::UI::Button*, rangeButton);
+    DECLARE_INSTANCE_FIELD(UnityEngine::UI::Button*, selectAllButton);
+    DECLARE_INSTANCE_FIELD(UnityEngine::UI::Button*, deselectAllButton);
     DECLARE_INSTANCE_FIELD(HMUI::ImageView*, coverImage);
     DECLARE_INSTANCE_FIELD(HMUI::ScrollView*, infoScroll);
     DECLARE_INSTANCE_FIELD(TMPro::TextMeshProUGUI*, nameText);
@@ -67,6 +75,10 @@ DECLARE_CLASS_CODEGEN(PlaylistManager, PlaylistInfo, HMUI::ViewController) {
     DECLARE_INSTANCE_METHOD(void, imageLeftClicked);
     DECLARE_INSTANCE_METHOD(void, imageRightClicked);
     DECLARE_INSTANCE_METHOD(void, modalYesClicked);
+    DECLARE_INSTANCE_METHOD(void, selectClicked);
+    DECLARE_INSTANCE_METHOD(void, rangeClicked);
+    DECLARE_INSTANCE_METHOD(void, selectAllClicked);
+    DECLARE_INSTANCE_METHOD(void, deselectAllClicked);
 
     DECLARE_INSTANCE_FIELD(int, imageCount);
     DECLARE_INSTANCE_FIELD_DEFAULT(int, imagePage, 0);

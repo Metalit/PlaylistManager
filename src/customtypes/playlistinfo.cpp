@@ -1,11 +1,14 @@
 #include "customtypes/playlistinfo.hpp"
 
+#include "TMPro/TextMeshProUGUI.hpp"
 #include "UnityEngine/UI/LayoutRebuilder.hpp"
 #include "assets.hpp"
 #include "bsml/shared/BSML.hpp"
 #include "bsml/shared/BSML/MainThreadScheduler.hpp"
 #include "bsml/shared/Helpers/creation.hpp"
 #include "bsml/shared/Helpers/utilities.hpp"
+#include "customtypes/mainmenu.hpp"
+#include "customtypes/playlistgrid.hpp"
 #include "customtypes/playlistsongs.hpp"
 #include "main.hpp"
 #include "manager.hpp"
@@ -19,6 +22,14 @@ DEFINE_TYPE(PlaylistManager, PlaylistInfo);
 using namespace PlaylistManager;
 
 static constexpr int imagePageSize = 28;
+
+static void SetButtonText(UnityEngine::UI::Button* button, std::string text) {
+    if (!button)
+        return;
+    auto label = button->GetComponentInChildren<TMPro::TextMeshProUGUI*>();
+    if (label)
+        label->text = text;
+}
 
 void PlaylistInfo::OnEnable() {
     name = "PlaylistInfo";
@@ -102,51 +113,91 @@ PlaylistInfo* PlaylistInfo::GetInstance() {
 }
 
 void PlaylistInfo::Refresh() {
-    if (!nameText || !authorText || !descriptionText || !coverImage)
+    if (!nameText || !authorText || !descriptionText || !coverImage || !selectionText || !infoHeader || !descriptionBox || !selectionTools)
+        return;
+    if (!creationIconControl || !editIconControl)
         return;
 
-    auto playlist = Manager::GetSelectedPlaylist();
-    if (!playlist)
-        return;
-
-    auto& json = playlist->playlistJSON;
-    nameInput->text = json.PlaylistTitle;
-    authorInput->text = json.PlaylistAuthor.value_or("");
-    descriptionText->SetText(json.PlaylistDescription.value_or("No description"));
-    coverImage->sprite = PlaylistCore::GetCoverImage(playlist);
-
+    bool selecting = Manager::IsSelectingPlaylists();
     bool creation = Manager::IsCreatingPlaylist();
-    creationIconControl->gameObject->active = creation;
-    editIconControl->gameObject->active = !creation;
+    auto playlist = Manager::GetSelectedPlaylist();
+    // no selected playlist and not creating: grid view, show the selection tools
+    bool tools = !creation && !playlist;
+    if (!tools && !playlist)
+        return;
 
-    if (!creation) {
-        bool canDownload = PlaylistCore::PlaylistHasMissingSongs(playlist);
-        bool canSync = playlist->playlistJSON.CustomData && playlist->playlistJSON.CustomData->SyncURL.has_value();
-        bool canProcess = !Manager::GetSyncing() && !Manager::GetDownloading();
-        editIconControl->_dataItems[2]->interactable = canDownload;
-        editIconControl->_dataItems[3]->interactable = canSync;
-        editIconControl->_dataItems[4]->interactable = canDownload && canProcess;
-        editIconControl->_dataItems[5]->interactable = canSync && canProcess;
-        editIconControl->ReloadData();
-        Utils::DeselectAllCells(editIconControl);
+    selectionTools->gameObject->active = tools;
+    infoHeader->gameObject->active = !tools;
+    descriptionBox->gameObject->active = !tools;
+    creationIconControl->gameObject->active = creation;
+    editIconControl->gameObject->active = selecting || (!creation && !tools);
+    selectionText->gameObject->active = selecting;
+
+    if (tools) {
+        SetButtonText(selectButton, selecting ? "Cancel" : "Select");
+        SetButtonText(rangeButton, Manager::IsRangeSelecting() ? "Range Select: On" : "Range Select: Off");
+        if (selecting) {
+            auto selected = Manager::GetSelectedPlaylists();
+            selectionText->text = selected.empty() ? "No playlists selected" : fmt::format("{} playlists selected", selected.size());
+            bool canModify = !selected.empty();
+            bool canDownload = false;
+            bool canSync = false;
+            for (auto selectedPlaylist : selected) {
+                if (PlaylistCore::PlaylistHasMissingSongs(selectedPlaylist) > 0)
+                    canDownload = true;
+                if (selectedPlaylist->playlistJSON.CustomData && selectedPlaylist->playlistJSON.CustomData->SyncURL.has_value())
+                    canSync = true;
+            }
+            bool canProcess = !Manager::IsProcessing();
+            editIconControl->_dataItems[0]->interactable = canModify;
+            editIconControl->_dataItems[1]->interactable = canModify;
+            editIconControl->_dataItems[2]->interactable = canDownload;
+            editIconControl->_dataItems[3]->interactable = canSync;
+            editIconControl->_dataItems[4]->interactable = canDownload && canProcess;
+            editIconControl->_dataItems[5]->interactable = canSync && canProcess;
+            editIconControl->ReloadData();
+            Utils::DeselectAllCells(editIconControl);
+        }
     } else {
-        creationIconControl->_dataItems[1]->interactable = !Manager::InAddShortcut();
-        creationIconControl->ReloadData();
-        Utils::DeselectAllCells(creationIconControl);
+        auto& json = playlist->playlistJSON;
+        nameInput->text = json.PlaylistTitle;
+        authorInput->text = json.PlaylistAuthor.value_or("");
+        descriptionText->SetText(json.PlaylistDescription.value_or("No description"));
+        coverImage->sprite = PlaylistCore::GetCoverImage(playlist);
+
+        if (!creation) {
+            bool canDownload = PlaylistCore::PlaylistHasMissingSongs(playlist);
+            bool canSync = playlist->playlistJSON.CustomData && playlist->playlistJSON.CustomData->SyncURL.has_value();
+            bool canProcess = !Manager::IsProcessing();
+            editIconControl->_dataItems[2]->interactable = canDownload;
+            editIconControl->_dataItems[3]->interactable = canSync;
+            editIconControl->_dataItems[4]->interactable = canDownload && canProcess;
+            editIconControl->_dataItems[5]->interactable = canSync && canProcess;
+            editIconControl->ReloadData();
+            Utils::DeselectAllCells(editIconControl);
+        } else {
+            creationIconControl->_dataItems[1]->interactable = !Manager::InAddShortcut();
+            creationIconControl->ReloadData();
+            Utils::DeselectAllCells(creationIconControl);
+        }
     }
 
     RefreshProcessing();
-    UpdateInfoLayout();
+    if (!tools)
+        UpdateInfoLayout();
 }
 
 void PlaylistInfo::RefreshProcessing() {
     if (!processingModal)
         return;
+    bool selecting = Manager::IsSelectingPlaylists();
     auto playlist = Manager::GetSelectedPlaylist();
-    if (!playlist)
+    if (!selecting && !playlist) {
+        processingModal->Hide(true, nullptr);
         return;
-    bool sync = Manager::GetSyncing() == playlist;
-    bool download = Manager::GetDownloading() == playlist;
+    }
+    bool sync = selecting ? Manager::IsSyncing() : Manager::GetSyncing() == playlist;
+    bool download = selecting ? Manager::IsDownloading() : Manager::GetDownloading() == playlist;
     if (!sync && !download)
         processingModal->Hide(true, nullptr);
     else {
@@ -277,6 +328,34 @@ void PlaylistInfo::imageLeftClicked() {
 void PlaylistInfo::imageRightClicked() {
     imagePage++;
     RefreshImages();
+}
+
+void PlaylistInfo::selectClicked() {
+    if (Manager::IsCreatingPlaylist())
+        return;
+    Manager::ToggleSelectingPlaylists();
+    if (MainMenu::InstanceCreated())
+        PlaylistGrid::GetInstance()->Refresh();
+    Refresh();
+}
+
+void PlaylistInfo::rangeClicked() {
+    Manager::ToggleRangeSelecting();
+    Refresh();
+}
+
+void PlaylistInfo::selectAllClicked() {
+    Manager::SelectAllPlaylists();
+    if (MainMenu::InstanceCreated())
+        PlaylistGrid::GetInstance()->Refresh();
+    Refresh();
+}
+
+void PlaylistInfo::deselectAllClicked() {
+    Manager::DeselectAllPlaylists();
+    if (MainMenu::InstanceCreated())
+        PlaylistGrid::GetInstance()->Refresh();
+    Refresh();
 }
 
 void PlaylistInfo::modalYesClicked() {

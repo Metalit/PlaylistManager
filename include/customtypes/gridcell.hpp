@@ -20,6 +20,10 @@ DECLARE_CLASS_CODEGEN_INTERFACES(PlaylistManager, GridCell, UnityEngine::MonoBeh
     DECLARE_DEFAULT_CTOR();
 
     DECLARE_INSTANCE_FIELD(bool, isDragging);
+    DECLARE_INSTANCE_FIELD(bool, isSelected);
+    DECLARE_INSTANCE_FIELD(bool, isHovered);
+    DECLARE_INSTANCE_METHOD(void, SetSelected, bool value);
+    DECLARE_INSTANCE_METHOD(void, UpdateSelectionVisual);
     DECLARE_INSTANCE_FIELD_DEFAULT(float, threshold, 14);
     DECLARE_INSTANCE_METHOD(void, SetDragging, bool value);
     DECLARE_INSTANCE_FIELD(UnityEngine::Vector3, pointerGrab);

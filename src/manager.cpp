@@ -1,5 +1,8 @@
 #include "manager.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 #include "GlobalNamespace/LevelCollectionNavigationController.hpp"
 #include "GlobalNamespace/LevelCollectionViewController.hpp"
 #include "GlobalNamespace/LevelFilteringNavigationController.hpp"
@@ -28,13 +31,34 @@ namespace Manager {
     bool shouldReload = false;
     std::string packIdFromShortcut = "";
 
+    bool selectingPlaylists = false;
+    bool rangeSelecting = false;
+    PlaylistCore::Playlist* rangeAnchor = nullptr;
+    std::set<PlaylistCore::Playlist*> playlistSelection;
+
     PlaylistCore::Playlist* processingPlaylist = nullptr;
     bool syncing = false;
     bool downloading = false;
+    bool compiling = false;
+    std::vector<PlaylistCore::Playlist*> processingQueue;
+    std::vector<PlaylistCore::Playlist*> syncQueue;
+    size_t syncTotal = 0;
+    bool batchHadDownloads = false;
+    bool batchSynced = false;
 
     GlobalNamespace::BeatmapLevel* addingLevel = nullptr;
 
     GlobalNamespace::LevelSelectionNavigationController* selectionController;
+
+    static void RefreshInfo() {
+        if (MainMenu::InstanceCreated())
+            PlaylistInfo::GetInstance()->Refresh();
+    }
+
+    static void RefreshInfoProcessing() {
+        if (MainMenu::InstanceCreated())
+            PlaylistInfo::GetInstance()->RefreshProcessing();
+    }
 
     GlobalNamespace::LevelSelectionNavigationController* GetSelectionNavigationController() {
         if (!selectionController)
@@ -55,9 +79,19 @@ namespace Manager {
         selectedLevel = nullptr;
         shouldReload = false;
         packIdFromShortcut = "";
+        selectingPlaylists = false;
+        rangeSelecting = false;
+        rangeAnchor = nullptr;
+        playlistSelection.clear();
         processingPlaylist = nullptr;
         syncing = false;
         downloading = false;
+        compiling = false;
+        processingQueue.clear();
+        syncQueue.clear();
+        syncTotal = 0;
+        batchHadDownloads = false;
+        batchSynced = false;
         selectionController = nullptr;
         Shortcuts::Invalidate();
     }
@@ -120,6 +154,10 @@ namespace Manager {
         addingPlaylist = std::nullopt;
         addingLevel = nullptr;
         packIdFromShortcut = "";
+        selectingPlaylists = false;
+        rangeSelecting = false;
+        rangeAnchor = nullptr;
+        playlistSelection.clear();
     }
 
     bool IsCreatingPlaylist() {
@@ -138,8 +176,116 @@ namespace Manager {
         return nullptr;
     }
 
+    bool IsSyncing() {
+        return syncing;
+    }
+
+    bool IsDownloading() {
+        return downloading;
+    }
+
+    bool IsProcessing() {
+        return syncing || downloading || compiling;
+    }
+
     PlaylistCore::Playlist* GetSelectedPlaylist() {
         return selectedPlaylist;
+    }
+
+    bool IsSelectingPlaylists() {
+        return selectingPlaylists;
+    }
+
+    void ToggleSelectingPlaylists() {
+        if (selectingPlaylists) {
+            StopSelectingPlaylists();
+            return;
+        }
+        // entering select mode keeps the current selection but turns range select off
+        selectingPlaylists = true;
+        rangeSelecting = false;
+        rangeAnchor = nullptr;
+    }
+
+    void StopSelectingPlaylists() {
+        selectingPlaylists = false;
+        rangeSelecting = false;
+        rangeAnchor = nullptr;
+        playlistSelection.clear();
+    }
+
+    void TogglePlaylistSelection(PlaylistCore::Playlist* playlist) {
+        if (!playlist || !selectingPlaylists)
+            return;
+        if (!playlistSelection.erase(playlist))
+            playlistSelection.emplace(playlist);
+    }
+
+    bool IsPlaylistSelected(PlaylistCore::Playlist* playlist) {
+        return playlistSelection.contains(playlist);
+    }
+
+    std::vector<PlaylistCore::Playlist*> GetSelectedPlaylists() {
+        std::vector<PlaylistCore::Playlist*> ret;
+        for (auto playlist : PlaylistCore::GetLoadedPlaylists()) {
+            if (playlistSelection.contains(playlist))
+                ret.emplace_back(playlist);
+        }
+        return ret;
+    }
+
+    bool IsRangeSelecting() {
+        return rangeSelecting;
+    }
+
+    void ToggleRangeSelecting() {
+        rangeSelecting = !rangeSelecting;
+        rangeAnchor = nullptr;
+    }
+
+    void RangeSelectPlaylist(PlaylistCore::Playlist* playlist) {
+        if (!rangeSelecting || !playlist)
+            return;
+        auto loaded = PlaylistCore::GetLoadedPlaylists();
+        auto it = std::find(loaded.begin(), loaded.end(), playlist);
+        if (it == loaded.end())
+            return;
+        int idx = it - loaded.begin();
+        auto anchorIt = rangeAnchor ? std::find(loaded.begin(), loaded.end(), rangeAnchor) : loaded.end();
+        if (anchorIt == loaded.end()) {
+            // first click becomes the anchor
+            rangeAnchor = playlist;
+            playlistSelection.emplace(playlist);
+            return;
+        }
+        int anchorIdx = anchorIt - loaded.begin();
+        int from = std::min(anchorIdx, idx);
+        int to = std::max(anchorIdx, idx);
+        for (int i = from; i <= to; i++)
+            playlistSelection.emplace(loaded[i]);
+        // next range starts from the last clicked playlist
+        rangeAnchor = playlist;
+    }
+
+    void SelectAllPlaylists() {
+        for (auto playlist : PlaylistCore::GetLoadedPlaylists())
+            playlistSelection.emplace(playlist);
+        rangeAnchor = nullptr;
+        rangeSelecting = false;
+        selectingPlaylists = true;
+    }
+
+    void DeselectAllPlaylists() {
+        playlistSelection.clear();
+        rangeAnchor = nullptr;
+    }
+
+    static std::vector<PlaylistCore::Playlist*> GetActionTargets() {
+        if (selectingPlaylists)
+            return GetSelectedPlaylists();
+        if (selectedPlaylist && !addingPlaylist.has_value())
+            return {selectedPlaylist};
+        return {};
     }
 
     void SelectPlaylist(PlaylistCore::Playlist* playlist) {
@@ -169,6 +315,7 @@ namespace Manager {
         json.PlaylistTitle = "New Playlist";
         json.PlaylistAuthor = "Playlist Manager";
         selectedPlaylist = &addingPlaylist.value();
+        PlaylistGrid::GetInstance()->Refresh();
         PlaylistInfo::GetInstance()->Refresh();
         MainMenu::GetInstance()->ShowCreation();
     }
@@ -185,12 +332,16 @@ namespace Manager {
         MainMenu::GetInstance()->ShowGrid();
         if (select)
             SelectPlaylist(added);
+        else
+            RefreshInfo();
     }
 
     void CancelAddition() {
         addingPlaylist.reset();
         selectedPlaylist = nullptr;
+        PlaylistGrid::GetInstance()->Refresh();
         MainMenu::GetInstance()->ShowGrid();
+        RefreshInfo();
     }
 
     void SetShouldReload(PlaylistCore::Playlist* fullReloadPlaylist) {
@@ -245,45 +396,64 @@ namespace Manager {
     }
 
     void Delete() {
-        if (!selectedPlaylist || addingPlaylist)
+        auto targets = GetActionTargets();
+        if (targets.empty())
             return;
-        logger.info("deleting playlist {}", selectedPlaylist->name);
-        PlaylistCore::DeletePlaylist(selectedPlaylist);
+        selectingPlaylists = false;
+        rangeSelecting = false;
+        rangeAnchor = nullptr;
+        playlistSelection.clear();
         selectedPlaylist = nullptr;
+        for (auto playlist : targets) {
+            logger.info("deleting playlist {}", playlist->name);
+            PlaylistCore::DeletePlaylist(playlist);
+        }
         Reload();
         MainMenu::GetInstance()->ShowGrid();
+        PlaylistGrid::GetInstance()->Refresh();
+        RefreshInfo();
     }
 
     void ClearHighlights() {
-        if (!selectedPlaylist)
+        auto targets = GetActionTargets();
+        if (targets.empty())
             return;
-        for (auto& song : selectedPlaylist->playlistJSON.Songs)
-            song.Difficulties.reset();
-        if (!addingPlaylist)
-            selectedPlaylist->Save();
+        for (auto playlist : targets) {
+            for (auto& song : playlist->playlistJSON.Songs)
+                song.Difficulties.reset();
+            playlist->Save();
+        }
+        if (selectingPlaylists)
+            RefreshInfo();
     }
 
     void ClearUndownloaded() {
-        if (!selectedPlaylist || addingPlaylist)
+        auto targets = GetActionTargets();
+        if (targets.empty())
             return;
-        PlaylistCore::RemoveMissingSongsFromPlaylist(selectedPlaylist);
-        PlaylistInfo::GetInstance()->Refresh();
+        for (auto playlist : targets)
+            PlaylistCore::RemoveMissingSongsFromPlaylist(playlist);
+        RefreshInfo();
     }
 
     void ClearSync() {
-        if (!selectedPlaylist)
+        auto targets = GetActionTargets();
+        if (targets.empty())
             return;
-        auto& json = selectedPlaylist->playlistJSON;
-        if (json.CustomData)
-            json.CustomData->SyncURL.reset();
-        if (!addingPlaylist)
-            selectedPlaylist->Save();
-        PlaylistInfo::GetInstance()->Refresh();
+        for (auto playlist : targets) {
+            auto& json = playlist->playlistJSON;
+            if (json.CustomData)
+                json.CustomData->SyncURL.reset();
+            playlist->Save();
+        }
+        RefreshInfo();
     }
 
     void DownloadProgress(int total, int done) {
         BSML::MainThreadScheduler::Schedule([total, done]() {
-            logger.info("download progress {} {}/{}", processingPlaylist->name, done, total);
+            if (!downloading)
+                return;
+            logger.info("download progress {}/{}", done, total);
 
             auto progress = MainMenu::GetProgress();
             progress->gameObject->active = true;
@@ -292,72 +462,148 @@ namespace Manager {
         });
     }
 
-    void FinishDownload() {
-        logger.info("finishing missing songs download {}", processingPlaylist->name);
+    static void FinishDownload();
 
-        MainMenu::GetProgress()->gameObject->active = false;
-        PlaylistCore::MarkPlaylistForReload(processingPlaylist);
-
-        processingPlaylist = nullptr;
-        downloading = false;
-        SongCore::API::Loading::RefreshSongs();
-        // songloader event will refresh
-    }
-
-    void FinishSync() {
-        logger.info("finishing playlist sync {}", processingPlaylist->name);
-
-        MainMenu::GetProgress()->gameObject->active = false;
-        PlaylistCore::MarkPlaylistForReload(processingPlaylist);
-
-        bool refreshSongs = downloading;
+    static void FinishBatch() {
+        auto queue = processingQueue;
+        processingQueue.clear();
+        syncQueue.clear();
+        bool refreshSongs = batchHadDownloads;
+        bool reloadPlaylists = batchSynced;
+        batchHadDownloads = false;
+        batchSynced = false;
         processingPlaylist = nullptr;
         syncing = false;
         downloading = false;
-
-        if (refreshSongs)
-            SongCore::API::Loading::RefreshSongs();
-        else
-            PlaylistCore::ReloadPlaylists();
+        compiling = false;
+        syncTotal = 0;
         shouldReload = false;
-        // songloader events will refresh
+        MainMenu::GetProgress()->gameObject->active = false;
+        MainMenu::GetSyncProgress()->gameObject->active = false;
+        RefreshInfoProcessing();
+        if (refreshSongs || reloadPlaylists) {
+            for (auto playlist : queue)
+                PlaylistCore::MarkPlaylistForReload(playlist);
+            if (refreshSongs)
+                SongCore::API::Loading::RefreshSongs();
+            else
+                PlaylistCore::ReloadPlaylists();
+        }
+        RefreshInfo();
     }
 
-    void DownloadMissing() {
-        if (!selectedPlaylist || processingPlaylist)
-            return;
-        logger.info("downloading missing songs for playlist {}", selectedPlaylist->name);
+    static void StartNextSync();
+    static void CompileDownloadBatch();
 
-        processingPlaylist = selectedPlaylist;
+    static void StartDownloadPhase() {
         syncing = false;
-        downloading = true;
-        PlaylistInfo::GetInstance()->RefreshProcessing();
-
-        PlaylistCore::DownloadMissingSongsFromPlaylist(processingPlaylist, FinishDownload, DownloadProgress);
+        compiling = true;
+        processingPlaylist = nullptr;
+        auto bar = MainMenu::GetSyncProgress();
+        bar->headerText->text = "Compiling Downloads...";
+        bar->subText1->text = fmt::format("{} playlists", processingQueue.size());
+        bar->SetProgress(1.0f);
+        // let the compiling bar show up before the download list is built
+        BSML::MainThreadScheduler::Schedule([]() { CompileDownloadBatch(); });
     }
 
-    void Sync() {
-        if (!selectedPlaylist || processingPlaylist)
+    static void CompileDownloadBatch() {
+        if (!compiling)
             return;
-        logger.info("syncing playlist {}", selectedPlaylist->name);
+        compiling = false;
+        // collect the missing songs of every playlist in the batch, only once per song
+        std::vector<std::string> levelIds;
+        std::set<std::string> seen;
+        for (auto playlist : processingQueue) {
+            for (auto& song : playlist->playlistJSON.Songs) {
+                if (MetaCore::Songs::FindLevel(song.LevelID))
+                    continue;
+                std::string key = song.LevelID;
+                std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::tolower(c); });
+                if (!seen.emplace(key).second)
+                    continue;
+                levelIds.emplace_back(song.LevelID);
+            }
+        }
+        if (levelIds.empty()) {
+            FinishBatch();
+            return;
+        }
+        // give playlist core one fake playlist so all songs download in one batch
+        auto dummy = new PlaylistCore::Playlist();
+        dummy->playlistCS = SongCore::SongLoader::CustomLevelPack::New("playlistmanager_batch", "Playlist Manager", nullptr);
+        for (auto& id : levelIds) {
+            PlaylistCore::BPSong song;
+            song.LevelID = id;
+            dummy->playlistJSON.Songs.emplace_back(std::move(song));
+        }
+        downloading = true;
+        batchHadDownloads = false;
+        processingPlaylist = processingQueue.size() == 1 ? processingQueue[0] : nullptr;
+        logger.info("downloading missing songs for {} playlists ({} songs)", processingQueue.size(), levelIds.size());
+        MainMenu::GetSyncProgress()->gameObject->active = false;
+        RefreshInfoProcessing();
+        PlaylistCore::DownloadMissingSongsFromPlaylist(
+            dummy,
+            [dummy]() {
+                delete dummy;
+                FinishDownload();
+            },
+            DownloadProgress
+        );
+    }
 
-        processingPlaylist = selectedPlaylist;
+    static void FinishSyncFailure(PlaylistCore::Playlist* playlist) {
+        processingQueue.erase(std::remove(processingQueue.begin(), processingQueue.end(), playlist), processingQueue.end());
+        processingPlaylist = nullptr;
+        syncing = false;
+        if (!syncQueue.empty()) {
+            StartNextSync();
+            return;
+        }
+        StartDownloadPhase();
+    }
+
+    static void FinishSyncFetch() {
+        processingPlaylist = nullptr;
+        syncing = false;
+        if (!syncQueue.empty()) {
+            StartNextSync();
+            return;
+        }
+        StartDownloadPhase();
+    }
+
+    static void StartNextSync() {
+        if (syncQueue.empty()) {
+            StartDownloadPhase();
+            return;
+        }
+        auto playlist = syncQueue.front();
+        syncQueue.erase(syncQueue.begin());
+        if (!playlist->playlistJSON.CustomData || !playlist->playlistJSON.CustomData->SyncURL) {
+            StartNextSync();
+            return;
+        }
+        processingPlaylist = playlist;
         downloading = false;
         syncing = true;
-        PlaylistInfo::GetInstance()->RefreshProcessing();
+        logger.info("syncing playlist {}", playlist->name);
+        size_t syncDone = syncTotal > syncQueue.size() ? syncTotal - syncQueue.size() - 1 : 0;
+        auto bar = MainMenu::GetSyncProgress();
+        bar->headerText->text = "Syncing Playlists...";
+        bar->subText1->text = fmt::format("{} / {}", syncDone, syncTotal);
+        bar->SetProgress(syncTotal ? syncDone / (float) syncTotal : 0.0f);
+        RefreshInfoProcessing();
 
-        auto& json = processingPlaylist->playlistJSON;
-        if (!json.CustomData.has_value() || !json.CustomData->SyncURL.has_value())
-            return;
-        auto url = *json.CustomData->SyncURL;
-
-        WebUtils::GetAsync<WebUtils::StringResponse>({url}, [url](WebUtils::StringResponse response) {
-            BSML::MainThreadScheduler::Schedule([url, response]() {
+        auto url = *playlist->playlistJSON.CustomData->SyncURL;
+        WebUtils::GetAsync<WebUtils::StringResponse>({url}, [url, playlist](WebUtils::StringResponse response) {
+            BSML::MainThreadScheduler::Schedule([url, response, playlist]() {
+                if (!syncing || processingPlaylist != playlist)
+                    return;
                 if (!response.responseData || !response.IsSuccessful()) {
                     logger.error("{} request failed: {} {}", url, response.httpCode, response.curlStatus);
-                    processingPlaylist = nullptr;
-                    syncing = false;
-                    PlaylistInfo::GetInstance()->RefreshProcessing();
+                    FinishSyncFailure(playlist);
                     return;
                 }
                 try {
@@ -372,15 +618,55 @@ namespace Manager {
                     processingPlaylist->playlistJSON.CustomData->SyncURL = url;
                 processingPlaylist->Save();
                 SetShouldReload(processingPlaylist);
-                Reload();
-
-                if (PlaylistCore::PlaylistHasMissingSongs(processingPlaylist)) {
-                    downloading = true;
-                    PlaylistInfo::GetInstance()->RefreshProcessing();
-                    PlaylistCore::DownloadMissingSongsFromPlaylist(processingPlaylist, FinishSync, DownloadProgress);
-                } else
-                    FinishSync();
+                batchSynced = true;
+                FinishSyncFetch();
             });
         });
+    }
+
+    void Sync() {
+        if (syncing || downloading || compiling)
+            return;
+        auto targets = GetActionTargets();
+        processingQueue.clear();
+        syncQueue.clear();
+        batchSynced = false;
+        for (auto playlist : targets) {
+            if (playlist->playlistJSON.CustomData && playlist->playlistJSON.CustomData->SyncURL.has_value()) {
+                processingQueue.emplace_back(playlist);
+                syncQueue.emplace_back(playlist);
+            }
+        }
+        if (processingQueue.empty())
+            return;
+        syncTotal = syncQueue.size();
+        batchHadDownloads = false;
+        StartNextSync();
+    }
+
+    static void FinishDownload() {
+        if (!downloading)
+            return;
+        logger.info("finishing missing songs download batch");
+        MainMenu::GetProgress()->gameObject->active = false;
+        batchHadDownloads = true;
+        downloading = false;
+        FinishBatch();
+    }
+
+    void DownloadMissing() {
+        if (syncing || downloading || compiling)
+            return;
+        auto targets = GetActionTargets();
+        processingQueue.clear();
+        syncQueue.clear();
+        batchSynced = false;
+        syncTotal = 0;
+        for (auto playlist : targets)
+            processingQueue.emplace_back(playlist);
+        if (processingQueue.empty())
+            return;
+        batchHadDownloads = false;
+        StartDownloadPhase();
     }
 }

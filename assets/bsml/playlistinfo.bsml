@@ -2,7 +2,16 @@
     <button id="dummyButton" active="false"/>
     <image id="dummyImage" active="false"/>
     <vertical horizontal-fit="PreferredSize" vertical-fit="PreferredSize" child-expand-width="true" child-control-height="false">
-        <horizontal spacing="1" child-control-width="false" child-expand-width="false">
+        <vertical id="selectionTools" pref-width="63" spacing="1" vertical-fit="PreferredSize" active="false">
+            <text id="selectionText" text="0 playlists selected" align="Center" font-size="4" pref-height="8" active="false"/>
+            <button id="selectButton" text="Select" hover-hint="Select multiple playlists" pref-height="8" on-click="selectClicked"/>
+            <button id="rangeButton" text="Range Select: Off" hover-hint="Select a range of playlists" pref-height="8" on-click="rangeClicked"/>
+            <horizontal spacing="1" pref-height="8" child-control-width="true" child-control-height="true" child-expand-width="true" child-expand-height="false">
+                <button id="selectAllButton" text="Select All" hover-hint="Select all playlists" pref-height="8" on-click="selectAllClicked"/>
+                <button id="deselectAllButton" text="Deselect All" hover-hint="Deselect all playlists" pref-height="8" on-click="deselectAllClicked"/>
+            </horizontal>
+        </vertical>
+        <horizontal id="infoHeader" spacing="1" child-control-width="false" child-expand-width="false">
             <vertical pref-width="15" pref-height="15">
                 <clickable-image id="coverImage" on-click="coverClicked" preserve-aspect="false"/>
             </vertical>
@@ -17,7 +26,7 @@
                 </stack>
             </scroll-view>
         </horizontal>
-        <horizontal pref-width="63" pref-height="50" pad-left="3" pad-bottom="1">
+        <horizontal id="descriptionBox" pref-width="63" pref-height="50" pad-left="3" pad-bottom="1">
             <text-page id="descriptionText"/>
         </horizontal>
         <icon-segments id="creationIconControl" data="creationButtonData" spacing="1" size-delta-y="8" select-cell="creationIconClicked"/>

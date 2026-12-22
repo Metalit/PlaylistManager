@@ -10,6 +10,7 @@ DECLARE_CLASS_CODEGEN(PlaylistManager, PlaylistGrid, HMUI::ViewController) {
     DECLARE_DEFAULT_CTOR();
 
     DECLARE_INSTANCE_METHOD(void, OnEnable);
+    DECLARE_INSTANCE_METHOD(void, Update);
     DECLARE_OVERRIDE_METHOD_MATCH(
         void, DidActivate, &HMUI::ViewController::DidActivate, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling
     );
