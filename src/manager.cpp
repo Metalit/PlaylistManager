@@ -624,10 +624,9 @@ namespace Manager {
         });
     }
 
-    void Sync() {
+    static void SyncTargets(std::vector<PlaylistCore::Playlist*> const& targets) {
         if (syncing || downloading || compiling)
             return;
-        auto targets = GetActionTargets();
         processingQueue.clear();
         syncQueue.clear();
         batchSynced = false;
@@ -642,6 +641,15 @@ namespace Manager {
         syncTotal = syncQueue.size();
         batchHadDownloads = false;
         StartNextSync();
+    }
+
+    void Sync() {
+        SyncTargets(GetActionTargets());
+    }
+
+    void SyncPlaylist(PlaylistCore::Playlist* playlist) {
+        if (playlist)
+            SyncTargets({playlist});
     }
 
     static void FinishDownload() {

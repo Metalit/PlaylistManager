@@ -27,6 +27,20 @@ namespace Shortcuts {
     bool packShortuctsInitialized = false;
     GlobalNamespace::LevelPackDetailViewController* packDetailController = nullptr;
     UnityEngine::UI::Button* editButton = nullptr;
+    UnityEngine::UI::Button* syncButton = nullptr;
+    HMUI::ImageView* syncButtonIcon = nullptr;
+
+    static constexpr UnityEngine::Color syncNeededColor = {0.0f, 0.75f, 1.0f, 1.0f};
+    static constexpr UnityEngine::Color syncDoneColor = {0.5f, 0.5f, 0.5f, 1.0f};
+
+    static void SetSyncButtonBackgroundColor(UnityEngine::Color color) {
+        if (!syncButton || !syncButtonIcon)
+            return;
+        for (auto image : syncButton->GetComponentsInChildren<HMUI::ImageView*>()) {
+            if (image->gameObject != syncButtonIcon->gameObject)
+                image->color = color;
+        }
+    }
 
     bool createShortuctsInitialized = false;
     UnityEngine::RectTransform* createButtonCanvas = nullptr;
@@ -118,13 +132,35 @@ namespace Shortcuts {
             image->_skew = 0;
             image->__Refresh();
         }
+        syncButton = BSML::Lite::CreateUIButton(packDetail->_detailWrapper, "", "ActionButton", {53, -4}, []() {
+            if (!packDetailController)
+                return;
+            auto playlist = PlaylistCore::GetPlaylistWithPrefix(packDetailController->_pack->packID);
+            if (playlist)
+                Manager::SyncPlaylist(playlist);
+        });
+        auto syncLayout = syncButton->GetComponent<UnityEngine::UI::LayoutElement*>();
+        syncLayout->preferredWidth = 7;
+        syncLayout->preferredHeight = 7;
+        syncButtonIcon = BSML::Lite::CreateImage(syncButton, PNG_SPRITE(icons::sync));
+        syncButtonIcon->preserveAspect = true;
+        for (auto image : syncButton->GetComponentsInChildren<HMUI::ImageView*>()) {
+            image->_skew = 0;
+            image->__Refresh();
+        }
+        BSML::Lite::AddHoverHint(syncButton, "Sync playlist");
         packShortuctsInitialized = true;
     }
 
     void RefreshPackShortcuts(GlobalNamespace::LevelPackDetailViewController* packDetail) {
         if (!packShortuctsInitialized)
             SetupPackShortcuts(packDetail);
-        editButton->gameObject->active = PlaylistCore::GetPlaylistWithPrefix(packDetail->_pack->packID) != nullptr;
+        auto playlist = PlaylistCore::GetPlaylistWithPrefix(packDetail->_pack->packID);
+        editButton->gameObject->active = playlist != nullptr;
+        bool canSync = playlist && playlist->playlistJSON.CustomData && playlist->playlistJSON.CustomData->SyncURL.has_value();
+        syncButton->gameObject->active = canSync;
+        if (canSync)
+            SetSyncButtonBackgroundColor(PlaylistCore::PlaylistHasMissingSongs(playlist) > 0 ? syncNeededColor : syncDoneColor);
     }
 
     void SetupCreateShortcuts(GlobalNamespace::AnnotatedBeatmapLevelCollectionsViewController* packsView) {
@@ -174,6 +210,8 @@ namespace Shortcuts {
         packShortuctsInitialized = false;
         packDetailController = nullptr;
         editButton = nullptr;
+        syncButton = nullptr;
+        syncButtonIcon = nullptr;
 
         createShortuctsInitialized = false;
         createButtonCanvas = nullptr;
