@@ -58,4 +58,5 @@ namespace Manager {
     void ClearSync();
     void DownloadMissing();
     void Sync();
+    void SyncPlaylist(PlaylistCore::Playlist* playlist);
 }
