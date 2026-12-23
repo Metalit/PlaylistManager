@@ -20,6 +20,22 @@ using namespace PlaylistManager;
 
 static constexpr UnityEngine::Color defaultColor = {1, 1, 1, 0};
 static constexpr UnityEngine::Color highlightColor = {0.0, 0.75, 1, 1};
+static constexpr UnityEngine::Color selectedColor = {1, 0.65, 0, 1};
+static constexpr UnityEngine::Color selectedHighlightColor = {1, 0.85, 0.3, 1};
+
+void GridCell::UpdateSelectionVisual() {
+    if (!selectionImage)
+        return;
+    if (isSelected)
+        selectionImage->color = isHovered ? selectedHighlightColor : selectedColor;
+    else
+        selectionImage->color = isHovered ? highlightColor : defaultColor;
+}
+
+void GridCell::SetSelected(bool value) {
+    isSelected = value;
+    UpdateSelectionVisual();
+}
 
 void GridCell::SetDragging(bool value) {
     isDragging = value;
@@ -51,6 +67,7 @@ UnityEngine::Vector3 GridCell::GetPointerPos(UnityEngine::EventSystems::PointerE
 void GridCell::OnDisable() {
     if (isDragging)
         SetDragging(false);
+    isHovered = false;
     selectionImage->color = defaultColor;
 }
 
@@ -91,13 +108,15 @@ void GridCell::OnEndDrag(UnityEngine::EventSystems::PointerEventData* eventData)
 }
 
 void GridCell::OnPointerEnter(UnityEngine::EventSystems::PointerEventData* eventData) {
-    selectionImage->color = highlightColor;
+    isHovered = true;
+    UpdateSelectionVisual();
     if (eventData->pointerDrag)
         eventData->pointerPress = gameObject;
 }
 
 void GridCell::OnPointerExit(UnityEngine::EventSystems::PointerEventData* eventData) {
-    selectionImage->color = defaultColor;
+    isHovered = false;
+    UpdateSelectionVisual();
 }
 
 void GridCell::SetData(StringW hover, UnityEngine::Sprite* sprite) {

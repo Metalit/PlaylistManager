@@ -18,6 +18,7 @@ DECLARE_CLASS_CODEGEN(PlaylistManager, MainMenu, HMUI::FlowCoordinator) {
     DECLARE_STATIC_METHOD(bool, InstanceCreated);
     DECLARE_STATIC_METHOD(MainMenu*, GetInstance);
     DECLARE_STATIC_METHOD(BSML::ProgressBar*, GetProgress);
+    DECLARE_STATIC_METHOD(BSML::ProgressBar*, GetSyncProgress);
 
     DECLARE_INSTANCE_METHOD(void, ShowGrid);
     DECLARE_INSTANCE_METHOD(void, ShowCreation);
@@ -31,4 +32,5 @@ DECLARE_CLASS_CODEGEN(PlaylistManager, MainMenu, HMUI::FlowCoordinator) {
     HMUI::NavigationController* navigationController;
     static inline MainMenu* instance;
     static inline BSML::ProgressBar* progress;
+    static inline BSML::ProgressBar* syncProgress;
 };

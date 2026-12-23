@@ -1,5 +1,8 @@
 #pragma once
 
+#include <set>
+#include <vector>
+
 #include "playlistcore/shared/PlaylistCore.hpp"
 
 namespace Manager {
@@ -18,8 +21,23 @@ namespace Manager {
     bool IsCreatingPlaylist();
     PlaylistCore::Playlist* GetSyncing();
     PlaylistCore::Playlist* GetDownloading();
+    bool IsSyncing();
+    bool IsDownloading();
+    bool IsProcessing();
     PlaylistCore::Playlist* GetSelectedPlaylist();
     void SelectPlaylist(PlaylistCore::Playlist* playlist);
+
+    bool IsSelectingPlaylists();
+    void ToggleSelectingPlaylists();
+    void StopSelectingPlaylists();
+    void TogglePlaylistSelection(PlaylistCore::Playlist* playlist);
+    bool IsPlaylistSelected(PlaylistCore::Playlist* playlist);
+    std::vector<PlaylistCore::Playlist*> GetSelectedPlaylists();
+    bool IsRangeSelecting();
+    void ToggleRangeSelecting();
+    void RangeSelectPlaylist(PlaylistCore::Playlist* playlist);
+    void SelectAllPlaylists();
+    void DeselectAllPlaylists();
 
     void BeginAddition();
     void ResetAddition();
@@ -35,9 +53,12 @@ namespace Manager {
     void SetPlaylistCover(int imageIndex);
 
     void Delete();
+    void DeleteSongsInPlaylist();
+    void DeleteSongsAndPlaylist();
     void ClearHighlights();
     void ClearUndownloaded();
     void ClearSync();
     void DownloadMissing();
     void Sync();
+    void SyncPlaylist(PlaylistCore::Playlist* playlist);
 }

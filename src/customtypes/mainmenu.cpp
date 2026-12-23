@@ -20,9 +20,6 @@ void MainMenu::DidActivate(bool firstActivation, bool addedToHierarchy, bool scr
     auto nav = GetNavigationController();
     switch (presentDestination) {
         case 0:
-            inDetail = false;
-            nav->SetChildViewController(PlaylistGrid::GetInstance());
-            break;
         case 1:
             inDetail = false;
             nav->SetChildViewControllers({(HMUI::ViewController*) PlaylistGrid::GetInstance(), (HMUI::ViewController*) PlaylistInfo::GetInstance()});
@@ -61,6 +58,11 @@ void MainMenu::BackButtonWasPressed(HMUI::ViewController* topViewController) {
     if (inDetail) {
         Manager::OnDetailExit();
         ShowGrid();
+    } else if (Manager::IsSelectingPlaylists()) {
+        Manager::StopSelectingPlaylists();
+        ShowGrid();
+        PlaylistGrid::GetInstance()->Refresh();
+        PlaylistInfo::GetInstance()->Refresh();
     } else {
         _parentFlowCoordinator->DismissFlowCoordinator(this, HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
         // undo screen expansion just in case it could break anything
@@ -82,6 +84,7 @@ HMUI::NavigationController* MainMenu::GetNavigationController() {
 void MainMenu::OnDestroy() {
     instance = nullptr;
     progress = nullptr;
+    syncProgress = nullptr;
     Manager::Invalidate();
 }
 
@@ -103,15 +106,24 @@ BSML::ProgressBar* MainMenu::GetProgress() {
     return progress;
 }
 
+BSML::ProgressBar* MainMenu::GetSyncProgress() {
+    if (!syncProgress) {
+        // shown above the download bar while syncing and compiling the download batch
+        syncProgress = BSML::Lite::CreateProgressBar({1.4, 3.6, 4}, "Syncing Playlists...", "0 / 0", "Playlist Manager");
+        syncProgress->gameObject->active = false;
+    }
+    return syncProgress;
+}
+
 void MainMenu::ShowGrid() {
     auto controller = GetNavigationController();
     if (!controller->isInViewControllerHierarchy)
         return;
     if (inDetail) {
         controller->PopViewControllers(3, nullptr, true);
-        controller->PushViewController(PlaylistGrid::GetInstance(), nullptr, false);
-    } else if (controller->viewControllers->Count == 2)
-        controller->PopViewController(nullptr, true);
+        controller->PushViewController(PlaylistGrid::GetInstance(), nullptr, true);
+        controller->PushViewController(PlaylistInfo::GetInstance(), nullptr, false);
+    }
     inDetail = false;
 }
 
@@ -123,8 +135,7 @@ void MainMenu::ShowCreation() {
         controller->PopViewControllers(3, nullptr, true);
         controller->PushViewController(PlaylistGrid::GetInstance(), nullptr, true);
         controller->PushViewController(PlaylistInfo::GetInstance(), nullptr, false);
-    } else if (controller->viewControllers->Count == 1)
-        controller->PushViewController(PlaylistInfo::GetInstance(), nullptr, false);
+    }
     inDetail = false;
 }
 
