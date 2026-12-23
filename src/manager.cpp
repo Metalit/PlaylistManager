@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <future>
 
 #include "GlobalNamespace/LevelCollectionNavigationController.hpp"
 #include "GlobalNamespace/LevelCollectionViewController.hpp"
@@ -395,10 +396,7 @@ namespace Manager {
         PlaylistInfo::GetInstance()->Refresh();
     }
 
-    void Delete() {
-        auto targets = GetActionTargets();
-        if (targets.empty())
-            return;
+    static void DeletePlaylists(std::vector<PlaylistCore::Playlist*> const& targets) {
         selectingPlaylists = false;
         rangeSelecting = false;
         rangeAnchor = nullptr;
@@ -412,6 +410,59 @@ namespace Manager {
         MainMenu::GetInstance()->ShowGrid();
         PlaylistGrid::GetInstance()->Refresh();
         RefreshInfo();
+    }
+
+    static void DeletePlaylistSongs(std::vector<PlaylistCore::Playlist*> const& targets) {
+        std::vector<std::shared_future<void>> futures;
+        for (auto playlist : targets) {
+            std::vector<GlobalNamespace::BeatmapLevel*> levels;
+            for (auto& song : playlist->playlistJSON.Songs) {
+                if (auto level = MetaCore::Songs::FindLevel(song.LevelID))
+                    levels.emplace_back(level);
+            }
+            for (auto level : levels) {
+                if (auto custom = il2cpp_utils::try_cast<SongCore::SongLoader::CustomBeatmapLevel>(level)) {
+                    logger.info("deleting song {} from playlist {}", level->levelID, playlist->name);
+                    PlaylistCore::RemoveSongFromAllPlaylists(level);
+                    futures.emplace_back(SongCore::API::Loading::DeleteSong(*custom));
+                }
+            }
+        }
+        if (futures.empty())
+            return;
+        BSML::MainThreadScheduler::ScheduleUntil(
+            [futures]() {
+                for (auto& future : futures) {
+                    if (!future.valid() || future.wait_for(std::chrono::nanoseconds(0)) != std::future_status::ready)
+                        return false;
+                }
+                return true;
+            },
+            []() { SongCore::API::Loading::RefreshSongs(); }
+        );
+    }
+
+    void Delete() {
+        auto targets = GetActionTargets();
+        if (targets.empty())
+            return;
+        DeletePlaylists(targets);
+    }
+
+    void DeleteSongsInPlaylist() {
+        auto targets = GetActionTargets();
+        if (targets.empty())
+            return;
+        DeletePlaylistSongs(targets);
+        RefreshInfo();
+    }
+
+    void DeleteSongsAndPlaylist() {
+        auto targets = GetActionTargets();
+        if (targets.empty())
+            return;
+        DeletePlaylistSongs(targets);
+        DeletePlaylists(targets);
     }
 
     void ClearHighlights() {
