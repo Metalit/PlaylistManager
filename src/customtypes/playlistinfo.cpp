@@ -260,11 +260,32 @@ void PlaylistInfo::OpenCoverModal() {
     RefreshImages();
 }
 
+void PlaylistInfo::OpenDeleteModal() {
+    if (!deleteModal)
+        return;
+    deleteModal->Show(true, true, nullptr);
+}
+
 void PlaylistInfo::OpenConfirmModal(int action) {
     if (!confirmModal)
         return;
     confirmModalAction = action;
-    // todo: change text?
+    if (confirmActionText) {
+        switch (action) {
+            case 6:
+                confirmActionText->text = "Delete Playlist";
+                break;
+            case 7:
+                confirmActionText->text = "Delete Songs in Playlist";
+                break;
+            case 8:
+                confirmActionText->text = "Delete Songs and Playlist";
+                break;
+            default:
+                confirmActionText->text = "";
+                break;
+        }
+    }
     confirmModal->Show(true, true, nullptr);
 }
 
@@ -302,6 +323,9 @@ void PlaylistInfo::editIconClicked(HMUI::SegmentedControl*, int index) {
     if (editIconControl)
         Utils::DeselectAllCells(editIconControl);
     switch (index) {
+        case 0:
+            OpenDeleteModal();
+            break;
         case 4:
             Manager::DownloadMissing();
             break;
@@ -381,5 +405,32 @@ void PlaylistInfo::modalYesClicked() {
         case 5:
             Manager::ClearSync();
             break;
+        case 6:
+            Manager::Delete();
+            break;
+        case 7:
+            Manager::DeleteSongsInPlaylist();
+            break;
+        case 8:
+            Manager::DeleteSongsAndPlaylist();
+            break;
     }
+}
+
+void PlaylistInfo::deletePlaylistClicked() {
+    if (deleteModal)
+        deleteModal->Hide(true, nullptr);
+    OpenConfirmModal(6);
+}
+
+void PlaylistInfo::deleteSongsClicked() {
+    if (deleteModal)
+        deleteModal->Hide(true, nullptr);
+    OpenConfirmModal(7);
+}
+
+void PlaylistInfo::deleteSongsAndPlaylistClicked() {
+    if (deleteModal)
+        deleteModal->Hide(true, nullptr);
+    OpenConfirmModal(8);
 }

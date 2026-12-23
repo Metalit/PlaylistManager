@@ -45,9 +45,19 @@
             <page-button id="imageRight" on-click="imageRightClicked" direction="Right" pref-width="3" pref-height="3"/>
         </horizontal>
     </modal>
-    <modal id="confirmModal" size-delta-x="68" size-delta-y="20" click-off-closes="true">
+    <modal id="deleteModal" size-delta-x="68" size-delta-y="30" click-off-closes="true">
+        <vertical child-align="MiddleCenter" child-expand-width="false" child-control-height="false" spacing="1">
+            <text text="What do you want to delete?" align="Center" size-delta-y="2"/>
+            <button text="Delete Playlist" pref-width="40" pref-height="8" on-click="deletePlaylistClicked"/>
+            <button text="Delete Songs in Playlist" pref-width="40" pref-height="8" on-click="deleteSongsClicked"/>
+            <button text="Delete Songs and Playlist" pref-width="40" pref-height="8" on-click="deleteSongsAndPlaylistClicked"/>
+            <button text="CANCEL" pref-width="20" pref-height="8" on-click="deleteModal#Hide"/>
+        </vertical>
+    </modal>
+    <modal id="confirmModal" size-delta-x="68" size-delta-y="24" click-off-closes="true">
         <vertical child-align="MiddleCenter" child-expand-width="false" child-control-height="false">
-            <text text="Are you sure?" size-delta-y="2"/>
+            <text text="Are you sure?" align="Center" size-delta-y="2"/>
+            <text id="confirmActionText" text="" align="Center" size-delta-y="2"/>
             <horizontal spacing="2">
                 <button text="CONFIRM" on-click="modalYesClicked"/>
                 <button text="CANCEL" on-click="confirmModal#Hide"/>

@@ -53,6 +53,8 @@ namespace Manager {
     void SetPlaylistCover(int imageIndex);
 
     void Delete();
+    void DeleteSongsInPlaylist();
+    void DeleteSongsAndPlaylist();
     void ClearHighlights();
     void ClearUndownloaded();
     void ClearSync();
